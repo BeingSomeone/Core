@@ -1,6 +1,7 @@
 import { WebhookClient, EmbedBuilder } from 'discord.js';
 import emojis from '../config/emojis.js';
 import colors from '../config/colors.js';
+import LogsConfig from '../database/models/LogsConfig.js';
 
 export async function sendWebhookLog(webhookUrl, embed) {
   if (!webhookUrl) return;
@@ -21,9 +22,36 @@ export function createLogEmbed(type, title, description, color = colors.info) {
     .setTimestamp();
 }
 
+async function getOrCreateWebhook(guild, channelId, name) {
+  if (!channelId) return null;
+  
+  try {
+    const channel = guild.channels.cache.get(channelId);
+    if (!channel || !channel.isTextBased()) return null;
+
+    const webhooks = await channel.fetchWebhooks();
+    let webhook = webhooks.find(w => w.name === name);
+
+    if (!webhook) {
+      webhook = await channel.createWebhook({
+        name: name,
+        avatar: guild.iconURL()
+      });
+    }
+
+    return webhook.url;
+  } catch (error) {
+    console.error(`Failed to get/create webhook for ${name}:`, error.message);
+    return null;
+  }
+}
+
 export async function logChannelEvent(guild, config, channelId, action, executor) {
   if (!config.channelLogs) return;
   
+  const webhookUrl = await getOrCreateWebhook(guild, config.channelLogs, 'Channel Logs');
+  if (!webhookUrl) return;
+
   const channel = guild.channels.cache.get(channelId);
   const channelName = channel?.name || 'Unknown Channel';
   
@@ -36,14 +64,14 @@ export async function logChannelEvent(guild, config, channelId, action, executor
     action === 'Created' ? colors.success : colors.error
   );
   
-  const logChannel = guild.channels.cache.get(config.channelLogs);
-  if (logChannel?.isTextBased()) {
-    await logChannel.send({ embeds: [embed] }).catch(() => {});
-  }
+  await sendWebhookLog(webhookUrl, embed);
 }
 
 export async function logMemberEvent(guild, config, member, action, executor) {
   if (!config.memberLogs) return;
+  
+  const webhookUrl = await getOrCreateWebhook(guild, config.memberLogs, 'Member Logs');
+  if (!webhookUrl) return;
   
   const embed = createLogEmbed(
     'member',
@@ -54,14 +82,14 @@ export async function logMemberEvent(guild, config, member, action, executor) {
     action === 'Joined' ? colors.success : colors.error
   );
   
-  const logChannel = guild.channels.cache.get(config.memberLogs);
-  if (logChannel?.isTextBased()) {
-    await logChannel.send({ embeds: [embed] }).catch(() => {});
-  }
+  await sendWebhookLog(webhookUrl, embed);
 }
 
 export async function logModAction(guild, config, action, target, moderator, reason) {
   if (!config.modLogs) return;
+  
+  const webhookUrl = await getOrCreateWebhook(guild, config.modLogs, 'Moderation Logs');
+  if (!webhookUrl) return;
   
   const embed = createLogEmbed(
     'moderation',
@@ -73,14 +101,14 @@ export async function logModAction(guild, config, action, target, moderator, rea
     colors.warning
   );
   
-  const logChannel = guild.channels.cache.get(config.modLogs);
-  if (logChannel?.isTextBased()) {
-    await logChannel.send({ embeds: [embed] }).catch(() => {});
-  }
+  await sendWebhookLog(webhookUrl, embed);
 }
 
 export async function logRoleEvent(guild, config, role, action, executor) {
   if (!config.roleLogs) return;
+  
+  const webhookUrl = await getOrCreateWebhook(guild, config.roleLogs, 'Role Logs');
+  if (!webhookUrl) return;
   
   const embed = createLogEmbed(
     'role',
@@ -91,14 +119,14 @@ export async function logRoleEvent(guild, config, role, action, executor) {
     action === 'Created' ? colors.success : colors.error
   );
   
-  const logChannel = guild.channels.cache.get(config.roleLogs);
-  if (logChannel?.isTextBased()) {
-    await logChannel.send({ embeds: [embed] }).catch(() => {});
-  }
+  await sendWebhookLog(webhookUrl, embed);
 }
 
 export async function logMessageEvent(guild, config, message, action) {
   if (!config.messageLogs) return;
+  
+  const webhookUrl = await getOrCreateWebhook(guild, config.messageLogs, 'Message Logs');
+  if (!webhookUrl) return;
   
   const embed = createLogEmbed(
     'message',
@@ -109,10 +137,42 @@ export async function logMessageEvent(guild, config, message, action) {
     colors.info
   );
   
-  const logChannel = guild.channels.cache.get(config.messageLogs);
-  if (logChannel?.isTextBased()) {
-    await logChannel.send({ embeds: [embed] }).catch(() => {});
-  }
+  await sendWebhookLog(webhookUrl, embed);
+}
+
+export async function logServerEvent(guild, config, action, description) {
+  if (!config.serverLogs) return;
+  
+  const webhookUrl = await getOrCreateWebhook(guild, config.serverLogs, 'Server Logs');
+  if (!webhookUrl) return;
+  
+  const embed = createLogEmbed(
+    'server',
+    `${emojis.settings} Server ${action}`,
+    description,
+    colors.info
+  );
+  
+  await sendWebhookLog(webhookUrl, embed);
+}
+
+export async function logVoiceEvent(guild, config, member, action, oldChannel, newChannel) {
+  if (!config.voiceLogs) return;
+  
+  const webhookUrl = await getOrCreateWebhook(guild, config.voiceLogs, 'Voice Logs');
+  if (!webhookUrl) return;
+  
+  const embed = createLogEmbed(
+    'voice',
+    `${emojis.voice} Voice ${action}`,
+    `**Member:** ${member.user.tag} (${member.id})\n` +
+    `**Action:** ${action}\n` +
+    `**Old Channel:** ${oldChannel?.name || 'None'}\n` +
+    `**New Channel:** ${newChannel?.name || 'None'}`,
+    colors.info
+  );
+  
+  await sendWebhookLog(webhookUrl, embed);
 }
 
 export default {
@@ -122,5 +182,7 @@ export default {
   logMemberEvent,
   logModAction,
   logRoleEvent,
-  logMessageEvent
+  logMessageEvent,
+  logServerEvent,
+  logVoiceEvent
 };

@@ -1,5 +1,12 @@
 import mongoose from 'mongoose';
 
+const permissionOverwriteSchema = new mongoose.Schema({
+  id: String,
+  type: Number,
+  allow: String,
+  deny: String
+}, { _id: false });
+
 const channelStateSchema = new mongoose.Schema({
   guildId: { type: String, required: true },
   channelId: { type: String, required: true },
@@ -12,12 +19,7 @@ const channelStateSchema = new mongoose.Schema({
   userLimit: { type: Number },
   rateLimitPerUser: { type: Number },
   parentId: { type: String },
-  permissionOverwrites: [{
-    id: String,
-    type: Number,
-    allow: String,
-    deny: String
-  }],
+  permissionOverwrites: [permissionOverwriteSchema],
   deletedBy: { type: String },
   deletedAt: { type: Date, default: Date.now },
   recovered: { type: Boolean, default: false }
